@@ -356,7 +356,15 @@ function LineChart({ series, refs, tmin, tmax, daily }) {
 }
 
 /* ---------- 入力タブ ---------- */
-function InputTab({ records, onAdd, onDelete, onMemo }) {
+function validateBP(s, d, p) {
+  if (!(s >= 60 && s <= 260)) return "最高血圧は60〜260で入力してください";
+  if (!(d >= 30 && d <= 160)) return "最低血圧は30〜160で入力してください";
+  if (s <= d) return "最高血圧は最低血圧より大きい値にしてください";
+  if (!(p >= 30 && p <= 220)) return "脈拍は30〜220で入力してください";
+  return "";
+}
+
+function InputTab({ records, onAdd, onDelete, onEdit }) {
   const [now, setNow] = useState(Date.now());
   const [sys, setSys] = useState("");
   const [dia, setDia] = useState("");
@@ -367,6 +375,10 @@ function InputTab({ records, onAdd, onDelete, onMemo }) {
   const [delId, setDelId] = useState(null);
   const [editId, setEditId] = useState(null);
   const [editText, setEditText] = useState("");
+  const [editSys, setEditSys] = useState("");
+  const [editDia, setEditDia] = useState("");
+  const [editPulse, setEditPulse] = useState("");
+  const [editErr, setEditErr] = useState("");
   const sysRef = useRef(null);
   const diaRef = useRef(null);
   const pulseRef = useRef(null);
@@ -394,6 +406,27 @@ function InputTab({ records, onAdd, onDelete, onMemo }) {
     setMemo("");
     setErr("");
     setOk(`保存しました(本日${todayCount + 1}回目)`);
+  };
+
+  const startEdit = (r) => {
+    setEditId(r.id);
+    setEditSys(String(r.sys));
+    setEditDia(String(r.dia));
+    setEditPulse(String(r.pulse));
+    setEditText(r.memo || "");
+    setEditErr("");
+    setDelId(null);
+  };
+
+  const saveEdit = (id) => {
+    const s = parseInt(editSys, 10);
+    const d = parseInt(editDia, 10);
+    const p = parseInt(editPulse, 10);
+    const msg = validateBP(s, d, p);
+    if (msg) return setEditErr(msg);
+    onEdit(id, { sys: s, dia: d, pulse: p, memo: editText.trim() });
+    setEditId(null);
+    setEditErr("");
   };
 
   const recent = [...records].reverse().slice(0, 60);
@@ -518,6 +551,19 @@ function InputTab({ records, onAdd, onDelete, onMemo }) {
                 </span>
                 <Badge sys={r.sys} dia={r.dia} />
                 <span style={{ flex: 1 }} />
+                <button
+                  onClick={() => startEdit(r)}
+                  style={{
+                    background: "none",
+                    border: "none",
+                    color: C.main,
+                    fontSize: 12,
+                    cursor: "pointer",
+                    padding: 4,
+                  }}
+                >
+                  編集
+                </button>
                 {delId === r.id ? (
                   <span style={{ display: "flex", gap: 6 }}>
                     <button
@@ -549,34 +595,50 @@ function InputTab({ records, onAdd, onDelete, onMemo }) {
                   </button>
                 )}
                 {editId === r.id ? (
-                  <div style={{ flexBasis: "100%", display: "flex", gap: 6, paddingLeft: 52 }}>
+                  <div style={{ flexBasis: "100%", paddingLeft: 52 }}>
+                    <div style={{ display: "flex", gap: 6 }}>
+                      {[
+                        ["最高", editSys, setEditSys],
+                        ["最低", editDia, setEditDia],
+                        ["脈", editPulse, setEditPulse],
+                      ].map(([lb, val, set]) => (
+                        <input
+                          key={lb}
+                          type="text"
+                          inputMode="numeric"
+                          pattern="[0-9]*"
+                          maxLength={3}
+                          value={val}
+                          placeholder={lb}
+                          onFocus={(e) => e.target.select()}
+                          onChange={(e) => set(e.target.value.replace(/[^0-9]/g, ""))}
+                          style={{ ...S.input, fontSize: 16, padding: "6px 4px", flex: 1, minWidth: 0 }}
+                        />
+                      ))}
+                    </div>
                     <input
                       type="text"
-                      autoFocus
                       value={editText}
                       onChange={(e) => setEditText(e.target.value)}
-                      style={{ ...S.textInput, fontSize: 13, padding: "6px 8px", flex: 1, minWidth: 0 }}
+                      style={{ ...S.textInput, fontSize: 13, padding: "6px 8px", marginTop: 6 }}
                       placeholder="メモ"
                     />
-                    <button
-                      onClick={() => {
-                        onMemo(r.id, editText.trim());
-                        setEditId(null);
-                      }}
-                      style={{ ...S.ghost, padding: "4px 10px", fontSize: 12 }}
-                    >
-                      保存
-                    </button>
-                    <button onClick={() => setEditId(null)} style={{ ...S.ghost, padding: "4px 10px", fontSize: 12 }}>
-                      やめる
-                    </button>
+                    {editErr && <div style={{ color: "#be123c", fontSize: 12, marginTop: 6 }}>{editErr}</div>}
+                    <div style={{ display: "flex", gap: 6, marginTop: 6 }}>
+                      <button onClick={() => saveEdit(r.id)} style={{ ...S.ghost, padding: "4px 12px", fontSize: 12 }}>
+                        保存
+                      </button>
+                      <button
+                        onClick={() => setEditId(null)}
+                        style={{ ...S.ghost, padding: "4px 12px", fontSize: 12 }}
+                      >
+                        やめる
+                      </button>
+                    </div>
                   </div>
                 ) : (
                   <div
-                    onClick={() => {
-                      setEditId(r.id);
-                      setEditText(r.memo || "");
-                    }}
+                    onClick={() => startEdit(r)}
                     style={{
                       flexBasis: "100%",
                       fontSize: 12,
@@ -1021,7 +1083,8 @@ export default function App() {
 
   const addRecord = (r) => setRecords((prev) => [...prev, r].sort((a, b) => a.t - b.t));
   const deleteRecord = (id) => setRecords((prev) => prev.filter((r) => r.id !== id));
-  const updateMemo = (id, memo) => setRecords((prev) => prev.map((r) => (r.id === id ? { ...r, memo } : r)));
+  const updateRecord = (id, patch) =>
+    setRecords((prev) => prev.map((r) => (r.id === id ? { ...r, ...patch } : r)));
   const markBackedUp = () => {
     const t = Date.now();
     setLastBackup(t);
@@ -1042,7 +1105,7 @@ export default function App() {
     >
       <div style={{ padding: "16px 16px 4px", fontSize: 18, fontWeight: 800 }}>血圧・脈拍ノート</div>
 
-      {tab === "input" && <InputTab records={records} onAdd={addRecord} onDelete={deleteRecord} onMemo={updateMemo} />}
+      {tab === "input" && <InputTab records={records} onAdd={addRecord} onDelete={deleteRecord} onEdit={updateRecord} />}
       {tab === "graph" && <GraphTab records={records} range={range} setRange={setRange} />}
       {tab === "compare" && (
         <CompareTab records={records} profile={profile} setProfile={setProfile} range={range} setRange={setRange} />
