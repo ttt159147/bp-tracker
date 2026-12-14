@@ -373,6 +373,9 @@ function InputTab({ records, onAdd, onDelete, onEdit }) {
   const [err, setErr] = useState("");
   const [ok, setOk] = useState("");
   const [delId, setDelId] = useState(null);
+  const [useCustom, setUseCustom] = useState(false);
+  const [cDate, setCDate] = useState("");
+  const [cTime, setCTime] = useState("");
   const [editId, setEditId] = useState(null);
   const [editText, setEditText] = useState("");
   const [editSys, setEditSys] = useState("");
@@ -399,13 +402,23 @@ function InputTab({ records, onAdd, onDelete, onEdit }) {
     if (!(d >= 30 && d <= 160)) return setErr("最低血圧は30〜160で入力してください");
     if (s <= d) return setErr("最高血圧は最低血圧より大きい値にしてください");
     if (!(p >= 30 && p <= 220)) return setErr("脈拍は30〜220で入力してください");
-    onAdd({ id: newId(), t: Date.now(), sys: s, dia: d, pulse: p, memo: memo.trim() });
+    let t = Date.now();
+    if (useCustom) {
+      if (!cDate || !cTime) return setErr("日付と時間を選んでください");
+      const [yy, mm, dd] = cDate.split("-").map(Number);
+      const [hh, mi] = cTime.split(":").map(Number);
+      t = new Date(yy, mm - 1, dd, hh, mi, 0, 0).getTime();
+      if (Number.isNaN(t)) return setErr("日付と時間を選んでください");
+      if (t > Date.now()) return setErr("未来の日時は指定できません");
+      while (records.some((x) => x.t === t)) t += 1000;
+    }
+    onAdd({ id: newId(), t, sys: s, dia: d, pulse: p, memo: memo.trim() });
     setSys("");
     setDia("");
     setPulse("");
     setMemo("");
     setErr("");
-    setOk(`保存しました(本日${todayCount + 1}回目)`);
+    setOk(useCustom ? `保存しました(${fmtD(t)} ${fmtT(t)})` : `保存しました(本日${todayCount + 1}回目)`);
   };
 
   const startEdit = (r) => {
@@ -471,7 +484,7 @@ function InputTab({ records, onAdd, onDelete, onEdit }) {
     <div>
       <div style={S.card}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
-          <span style={S.small}>測定日時(自動)</span>
+          <span style={S.small}>{useCustom ? "測定日時(指定)" : "測定日時(自動)"}</span>
           <span style={S.small}>本日 {todayCount} 回</span>
         </div>
         <div
@@ -488,6 +501,39 @@ function InputTab({ records, onAdd, onDelete, onEdit }) {
           <span style={{ fontSize: 13, fontWeight: 500, color: C.sub, marginLeft: 10 }}>
             {fmtD(now)}({weekdayOf(now)})
           </span>
+        </div>
+        <div style={{ marginBottom: 14 }}>
+          <Seg
+            options={[
+              { id: "now", label: "今の時刻" },
+              { id: "custom", label: "過去の日時を指定" },
+            ]}
+            value={useCustom ? "custom" : "now"}
+            onChange={(v) => {
+              setUseCustom(v === "custom");
+              if (v === "custom" && !cDate) {
+                setCDate(dayKey(Date.now()));
+                setCTime(fmtT(Date.now()));
+              }
+            }}
+          />
+          {useCustom && (
+            <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
+              <input
+                type="date"
+                value={cDate}
+                max={dayKey(now)}
+                onChange={(e) => setCDate(e.target.value)}
+                style={{ ...S.textInput, flex: 3 }}
+              />
+              <input
+                type="time"
+                value={cTime}
+                onChange={(e) => setCTime(e.target.value)}
+                style={{ ...S.textInput, flex: 2 }}
+              />
+            </div>
+          )}
         </div>
         <div style={{ display: "flex", gap: 10 }}>
           {numField("最高血圧", "mmHg", sys, setSys, C.sys, sysRef, diaRef, 260)}
