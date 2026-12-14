@@ -365,6 +365,9 @@ function InputTab({ records, onAdd, onDelete }) {
   const [err, setErr] = useState("");
   const [ok, setOk] = useState("");
   const [delId, setDelId] = useState(null);
+  const sysRef = useRef(null);
+  const diaRef = useRef(null);
+  const pulseRef = useRef(null);
 
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 1000);
@@ -400,16 +403,28 @@ function InputTab({ records, onAdd, onDelete }) {
     else groups.push({ k, t: r.t, items: [r] });
   });
 
-  const numField = (label, unit, value, setter, color) => (
+  /* 桁数が確定したら次の欄へ移動 (最大値の桁数に達する、または上位桁が最大値を超える場合) */
+  const isDone = (v, max) => {
+    const len = String(max).length;
+    return v.length >= len || (v.length === len - 1 && Number(v) > Math.floor(max / 10));
+  };
+
+  const numField = (label, unit, value, setter, color, ref, nextRef, max) => (
     <div style={{ flex: 1, minWidth: 0 }}>
       <span style={{ ...S.label, color }}>{label}</span>
       <input
+        ref={ref}
         type="text"
         inputMode="numeric"
         pattern="[0-9]*"
         maxLength={3}
         value={value}
-        onChange={(e) => setter(e.target.value.replace(/[^0-9]/g, ""))}
+        onFocus={(e) => e.target.select()}
+        onChange={(e) => {
+          const v = e.target.value.replace(/[^0-9]/g, "");
+          setter(v);
+          if (nextRef && nextRef.current && isDone(v, max)) nextRef.current.focus();
+        }}
         style={S.input}
         placeholder="0"
       />
@@ -440,9 +455,9 @@ function InputTab({ records, onAdd, onDelete }) {
           </span>
         </div>
         <div style={{ display: "flex", gap: 10 }}>
-          {numField("最高血圧", "mmHg", sys, setSys, C.sys)}
-          {numField("最低血圧", "mmHg", dia, setDia, C.dia)}
-          {numField("脈拍", "回/分", pulse, setPulse, C.pulse)}
+          {numField("最高血圧", "mmHg", sys, setSys, C.sys, sysRef, diaRef, 260)}
+          {numField("最低血圧", "mmHg", dia, setDia, C.dia, diaRef, pulseRef, 160)}
+          {numField("脈拍", "回/分", pulse, setPulse, C.pulse, pulseRef, null, 220)}
         </div>
         <div style={{ marginTop: 12 }}>
           <span style={S.label}>メモ(任意)</span>
