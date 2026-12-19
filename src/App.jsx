@@ -378,6 +378,8 @@ function InputTab({ records, onAdd, onDelete, onEdit }) {
   const [cTime, setCTime] = useState("");
   const [editId, setEditId] = useState(null);
   const [editText, setEditText] = useState("");
+  const [editDate, setEditDate] = useState("");
+  const [editTime, setEditTime] = useState("");
   const [editSys, setEditSys] = useState("");
   const [editDia, setEditDia] = useState("");
   const [editPulse, setEditPulse] = useState("");
@@ -423,6 +425,8 @@ function InputTab({ records, onAdd, onDelete, onEdit }) {
 
   const startEdit = (r) => {
     setEditId(r.id);
+    setEditDate(dayKey(r.t));
+    setEditTime(fmtT(r.t));
     setEditSys(String(r.sys));
     setEditDia(String(r.dia));
     setEditPulse(String(r.pulse));
@@ -437,7 +441,18 @@ function InputTab({ records, onAdd, onDelete, onEdit }) {
     const p = parseInt(editPulse, 10);
     const msg = validateBP(s, d, p);
     if (msg) return setEditErr(msg);
-    onEdit(id, { sys: s, dia: d, pulse: p, memo: editText.trim() });
+    const orig = records.find((x) => x.id === id);
+    let t = orig.t;
+    if (!(dayKey(orig.t) === editDate && fmtT(orig.t) === editTime)) {
+      if (!editDate || !editTime) return setEditErr("日付と時間を選んでください");
+      const [yy, mm, dd] = editDate.split("-").map(Number);
+      const [hh, mi] = editTime.split(":").map(Number);
+      t = new Date(yy, mm - 1, dd, hh, mi, 0, 0).getTime();
+      if (Number.isNaN(t)) return setEditErr("日付と時間を選んでください");
+      if (t > Date.now()) return setEditErr("未来の日時は指定できません");
+      while (records.some((x) => x.id !== id && x.t === t)) t += 1000;
+    }
+    onEdit(id, { t, sys: s, dia: d, pulse: p, memo: editText.trim() });
     setEditId(null);
     setEditErr("");
   };
@@ -642,6 +657,21 @@ function InputTab({ records, onAdd, onDelete, onEdit }) {
                 )}
                 {editId === r.id ? (
                   <div style={{ flexBasis: "100%", paddingLeft: 52 }}>
+                    <div style={{ display: "flex", gap: 6, marginBottom: 6 }}>
+                      <input
+                        type="date"
+                        value={editDate}
+                        max={dayKey(now)}
+                        onChange={(e) => setEditDate(e.target.value)}
+                        style={{ ...S.textInput, fontSize: 13, padding: "6px 8px", flex: 3, minWidth: 0 }}
+                      />
+                      <input
+                        type="time"
+                        value={editTime}
+                        onChange={(e) => setEditTime(e.target.value)}
+                        style={{ ...S.textInput, fontSize: 13, padding: "6px 8px", flex: 2, minWidth: 0 }}
+                      />
+                    </div>
                     <div style={{ display: "flex", gap: 6 }}>
                       {[
                         ["最高", editSys, setEditSys],
@@ -1130,7 +1160,7 @@ export default function App() {
   const addRecord = (r) => setRecords((prev) => [...prev, r].sort((a, b) => a.t - b.t));
   const deleteRecord = (id) => setRecords((prev) => prev.filter((r) => r.id !== id));
   const updateRecord = (id, patch) =>
-    setRecords((prev) => prev.map((r) => (r.id === id ? { ...r, ...patch } : r)));
+    setRecords((prev) => prev.map((r) => (r.id === id ? { ...r, ...patch } : r)).sort((a, b) => a.t - b.t));
   const markBackedUp = () => {
     const t = Date.now();
     setLastBackup(t);
